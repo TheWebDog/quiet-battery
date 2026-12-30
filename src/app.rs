@@ -852,12 +852,11 @@ impl App {
         let manager = &self.manager;
         let mut eligible = std::collections::BTreeMap::new();
         for (id, _, _) in &manager.pending_alerts {
-            if let Some(state) = manager.devices.iter().find(|s| {
-                s.descriptor.id == *id
-                    && s.selected
-                    && s.notify
-                    && (s.connected || !s.connection_known)
-            }) {
+            if let Some(state) = manager
+                .devices
+                .iter()
+                .find(|s| s.descriptor.id == *id && s.selected && s.notify && s.displayable())
+            {
                 if let Some(reading) = state.reading.as_ref().filter(|r| {
                     manager.notifications_enabled
                         && r.normalized_percent() <= manager.threshold
@@ -935,8 +934,8 @@ impl App {
         }
         let desired: Vec<_> = self
             .manager
-            .selected()
-            .filter(|s| s.show_tray && (s.connected || !s.connection_known))
+            .visible()
+            .filter(|s| s.show_tray)
             .map(|s| {
                 (
                     s.descriptor.id.clone(),

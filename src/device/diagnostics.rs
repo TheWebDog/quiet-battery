@@ -192,7 +192,7 @@ fn os_error(operation: &str) -> String {
     // Deliberately avoid OS/vendor error text: it may embed local identifiers.
     format!("{operation}: Win32 {}", unsafe { GetLastError() })
 }
-fn guid_bytes(bytes: &[u8]) -> String {
+pub(super) fn guid_bytes(bytes: &[u8]) -> String {
     format!(
         "container:{}",
         bytes.iter().map(|b| format!("{b:02x}")).collect::<String>()

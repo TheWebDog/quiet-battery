@@ -21,6 +21,11 @@ pub struct DeviceState {
     pub connected: bool,
     pub connection_known: bool,
 }
+impl DeviceState {
+    pub fn displayable(&self) -> bool {
+        self.connected || (!self.connection_known && self.descriptor.allow_unconfirmed_cache())
+    }
+}
 #[derive(Clone)]
 pub struct Manager {
     pub devices: Vec<DeviceState>,
@@ -62,8 +67,7 @@ impl Manager {
         self.devices.iter().filter(|s| s.selected)
     }
     pub fn visible(&self) -> impl Iterator<Item = &DeviceState> {
-        self.selected()
-            .filter(|s| s.connected || !s.connection_known)
+        self.selected().filter(|s| s.displayable())
     }
     #[cfg(test)]
     pub fn merge(&mut self, candidates: Vec<Candidate>, timestamp: u64) {

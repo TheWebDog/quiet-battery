@@ -7,7 +7,7 @@
 | 主程序 | Rust 2024；错误类型、身份、缓存、提醒周期与串行工作线程 |
 | 窗口与托盘 | `windows-sys` 调Win32/GDI/Shell；原生窗口和控件语义，自绘像素；不加载网页运行时 |
 | 2.4G查询 | HID++ 使用 `hidapi` Windows native 后端；N3、Compx、Razer、PELTA、AULA及DELUX状态通道使用有界原生重叠I/O；报文只在适配器，界面不接触协议 |
-| 蓝牙 | `windows` / WinRT访问标准GATT Battery Service |
+| 蓝牙 | BLE 通过 WinRT 访问 GATT Battery Service，经典蓝牙耳机通过 Windows Configuration Manager 和 BluetoothGetDeviceInfo 读取免提服务电量 |
 | 自启 | 用户Startup的`.lnk`，Shell Link COM；用户禁用后不自行恢复 |
 | 图标 | 透明掩码和ICO编入EXE；Python/Pillow仅用于开发期再生成 |
 | 构建 | Cargo+MSVC+Windows SDK，静态CRT，release单EXE；许可声明也编入二进制 |
@@ -44,6 +44,10 @@ HID++先探测直连地址FF，成功则不再重复查询其别名槽位，否�
 读取串行、重复刷新合并、低频定时兜底；设备变化、恢复及可用协议事件请求有界刷新。UI不等待HID或GATT。MTA与WinRT会话同寿命，UI的COM引用覆盖消息循环。Native资源成对释放，控件缓冲仅存在于一次绘制。
 
 ## 蓝牙边界
+
+经典蓝牙耳机由 `src/device/hfp.rs` 单独发现，按容器保存监控选择。主窗口、托盘和提醒共用可见性判断。HFP 缓存须等本次启动确认连接后才能显示，避免已断开的耳机短暂出现。适配报告只针对所选容器重新查询 Windows 免提服务。详见[设备支持表](DEVICE-SUPPORT.md#经典蓝牙耳机-hfp)。
+
+### BLE 电池服务
 
 仅访问已配对、当前连接且已有访问许可的BLE设备。读取180F中的2A19；Notify/Indicate可用则订阅，否则低频读。可选2BED按标准解释充电，缺失或失败保持未知，不猜私有字段。先取基本电量，再用余量读可选状态。发现预算8秒，主动读取预算3秒，取消与失败不会卡住UI。
 

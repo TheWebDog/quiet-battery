@@ -6,6 +6,7 @@ mod darmoshark;
 mod delux;
 mod diagnostics;
 mod discovery;
+mod hfp;
 mod hid_io;
 mod logitech;
 mod razer;
@@ -110,6 +111,10 @@ pub struct DeviceDescriptor {
     pub provider: String,
 }
 impl DeviceDescriptor {
+    pub fn allow_unconfirmed_cache(&self) -> bool {
+        !hfp::HfpAdapter.owns(&self.id)
+    }
+
     pub fn short_name(&self) -> String {
         let name = self.name.trim();
         let name = name
@@ -276,6 +281,7 @@ impl ProtocolAdapter for HidppAdapter {
 static ADAPTERS: &[&dyn ProtocolAdapter] = &[
     &HidppAdapter,
     &bas::BasAdapter,
+    &hfp::HfpAdapter,
     &darmoshark::DarmosharkAdapter,
     &compx::ADAPTER,
     &delux::DeluxAdapter,

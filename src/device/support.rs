@@ -1,7 +1,8 @@
 //! On-demand, selected-device support reports; no vendor commands or input reads.
 use super::{
-    Cancellation, DeviceDescriptor, DeviceError, Reading, bas,
+    Cancellation, DeviceDescriptor, DeviceError, ProtocolAdapter, Reading, bas,
     diagnostics::{self, Collection},
+    hfp::HfpAdapter,
     vendor_hid::number,
 };
 use crate::app::json_string as quote;
@@ -37,6 +38,7 @@ fn scrub(text: &str) -> String {
                 || part.contains('#')
                 || part.contains("container:")
                 || part.contains("bas:")
+                || part.contains("hfp:")
                 || part.contains("aep:")
                 || part.contains("hidpp:")
             {
@@ -190,10 +192,15 @@ fn assemble(
   "adapter_checks": {checks},
   "hid": {hid},
   "bluetooth": {bluetooth},
-  "limits": {{"report_bytes":2097152,"hid_scope":"selected physical group, max 32 collections","bluetooth_scope":"paired BLE endpoint with matching physical identity; standard BAS only"}}
+  "limits": {{"report_bytes":2097152,"hid_scope":"selected physical group, max 32 collections","bluetooth_scope":{scope}}}
 }}
 "#,
         version = quote(env!("CARGO_PKG_VERSION")),
+        scope = quote(if HfpAdapter.owns(&context.descriptor.id) {
+            "selected paired classic headset, Windows HFP battery property only"
+        } else {
+            "paired BLE endpoint with matching physical identity; standard BAS only"
+        }),
         os = os_json(),
         label = quote(&scrub(&context.descriptor.name)),
         kind = quote(context.descriptor.kind.key()),
@@ -218,6 +225,27 @@ fn assemble(
 }
 pub fn collect(context: &SupportContext, cancel: &Cancellation) -> Result<String, DeviceError> {
     cancel.check()?;
+    if HfpAdapter.owns(&context.descriptor.id) {
+        let bluetooth = match HfpAdapter.read(&context.descriptor.id, cancel) {
+            Ok(reading) => format!(
+                r#"{{"status":"connected","service":"111e","percent":{}}}"#,
+                reading.normalized_percent()
+            ),
+            Err(DeviceError::Cancelled) => return Err(DeviceError::Cancelled),
+            Err(DeviceError::NotFound) => r#"{"status":"not_connected"}"#.into(),
+            Err(e) => format!(
+                r#"{{"status":"query_failed","error":{}}}"#,
+                error_json(Some(&e))
+            ),
+        };
+        return assemble(
+            context,
+            r#"{"status":"not_applicable"}"#,
+            "[]",
+            &bluetooth,
+            now(),
+        );
+    }
     let (hid, checks) = match diagnostics::inventory(cancel) {
         Ok(hid) => {
             let hid = hid.selected(&context.descriptor.physical_id);
@@ -339,6 +367,21 @@ mod tests {
             json.contains("user_supplied") && json.contains("not a fresh vendor battery query")
         );
         assert_eq!(c.last_success, Some(123));
+    }
+    #[test]
+    fn handsfree_diagnostics_distinguish_cached_data_and_exclude_local_ids() {
+        let mut c = context();
+        c.descriptor.id = "hfp:container:PRIVATE".into();
+        c.descriptor.provider = "hfp".into();
+        c.descriptor.kind = DeviceKind::Headset;
+        c.descriptor.name = "Headset".into();
+        c.descriptor.endpoint = Some("111e".into());
+        c.error = Some(DeviceError::Unavailable("hfp:container:PRIVATE".into()));
+        let json = assemble(&c, "{}", "[]", r#"{"status":"not_connected"}"#, 456).unwrap();
+        assert!(!json.contains("PRIVATE"));
+        assert!(json.contains("Windows HFP battery property"));
+        assert!(json.contains("not_connected") && json.contains("\"percent\":35"));
+        assert!(!json.contains("standard BAS only"));
     }
     #[test]
     fn matching_distinguishes_unknown_profile_from_wrong_control_endpoint() {

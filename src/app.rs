@@ -5043,13 +5043,14 @@ mod tests {
             assert!(window_text(app.rows[0].refresh).contains('·'));
             app.manager.devices.pop();
             app.rebuild_rows();
+            let dpi = GetDpiForWindow(app.rows[0].percent).max(96) as i32;
             let dc = CreateCompatibleDC(null_mut());
             let mut bits = null_mut();
             let info = BITMAPINFO {
                 bmiHeader: BITMAPINFOHEADER {
                     biSize: 40,
-                    biWidth: 64,
-                    biHeight: -40,
+                    biWidth: 64 * dpi / 96,
+                    biHeight: -40 * dpi / 96,
                     biPlanes: 1,
                     biBitCount: 32,
                     biCompression: BI_RGB,
@@ -5069,7 +5070,12 @@ mod tests {
                 high_contrast: true,
             };
             draw_control_colors(app.rows[0].percent, true, dc, &high_contrast);
-            assert_eq!(GetPixel(dc, 4, 18), high_contrast.fill);
+            // The control paints in 96-DPI logical units; GetPixel uses the
+            // restored bitmap DC. Sample inside the track, left of the knob.
+            assert_eq!(
+                GetPixel(dc, 12 * dpi / 96, 18 * dpi / 96),
+                high_contrast.fill
+            );
             assert_eq!(window_text(app.rows[0].percent), "Renamed mouse，显示托盘");
             SelectObject(dc, old);
             DeleteObject(bitmap);
